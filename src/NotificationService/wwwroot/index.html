@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Cảnh báo cảm biến</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 30px auto; padding: 0 16px; }
+    #status { color: #555; }
+    ul { list-style: none; padding: 0; }
+    li { background: #ffe5e5; border-left: 5px solid #d32f2f; padding: 10px 14px; margin: 8px 0; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Cảnh báo cảm biến (realtime)</h1>
+  <p id="status">Đang kết nối...</p>
+  <ul id="alerts"></ul>
+
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+  <script>
+    const statusEl = document.getElementById("status");
+    const listEl = document.getElementById("alerts");
+
+    const connection = new signalR.HubConnectionBuilder()
+      .withUrl("/alertHub")
+      .withAutomaticReconnect()
+      .build();
+
+    connection.on("ReceiveAlert", alert => {
+      const li = document.createElement("li");
+      li.textContent = new Date(alert.timestamp).toLocaleString() + " - " + alert.message + " (giá trị: " + alert.value + ")";
+      listEl.prepend(li);
+    });
+
+    connection.onreconnecting(() => statusEl.textContent = "Mất kết nối, đang kết nối lại...");
+    connection.onreconnected(() => statusEl.textContent = "Đã kết nối lại, đang chờ cảnh báo");
+
+    connection.start()
+      .then(() => statusEl.textContent = "Đã kết nối, đang chờ cảnh báo")
+      .catch(err => statusEl.textContent = "Lỗi kết nối: " + err);
+  </script>
+</body>
+</html>
