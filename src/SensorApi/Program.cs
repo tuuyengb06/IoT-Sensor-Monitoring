@@ -1,7 +1,8 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Shared.Data;
-using Shared.Models;
 using Shared.Messages;
+using Shared.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -49,9 +50,45 @@ app.MapPost("/sensors/{id:guid}/readings", async (Guid id, CreateReadingRequest 
     await publisher.PublishReadingAsync(message);
     return Results.Accepted(value: message);
 });
+
+// Chức năng 7: số đo gần nhất của một cảm biến
+app.MapGet("/sensors/{id:guid}/readings/latest", async (Guid id, AppDbContext db) =>
+{
+    var reading = await db.Readings
+        .Where(r => r.SensorId == id)
+        .OrderByDescending(r => r.Timestamp)
+        .Select(r => new ReadingDto(r.Id, r.SensorId, r.Timestamp, r.Value, r.IsAlert))
+        .FirstOrDefaultAsync();
+
+    return reading is null
+        ? Results.NotFound(new { error = "No readings for this sensor" })
+        : Results.Ok(reading);
+});
+
+// Chức năng 8: lịch sử số đo theo khoảng thời gian (from, to là tùy chọn)
+app.MapGet("/sensors/{id:guid}/readings", async (
+    Guid id,
+    [FromQuery(Name = "from")] DateTime? fromTime,
+    [FromQuery(Name = "to")] DateTime? toTime,
+    AppDbContext db) =>
+{
+    var query = db.Readings.Where(r => r.SensorId == id);
+    if (fromTime.HasValue) query = query.Where(r => r.Timestamp >= fromTime.Value.ToUniversalTime());
+    if (toTime.HasValue) query = query.Where(r => r.Timestamp <= toTime.Value.ToUniversalTime());
+
+    var list = await query
+        .OrderBy(r => r.Timestamp)
+        .Select(r => new ReadingDto(r.Id, r.SensorId, r.Timestamp, r.Value, r.IsAlert))
+        .ToListAsync();
+    return Results.Ok(list);
+});
+
 app.Run();
 
 record CreateSensorRequest(
     string Name, string Type, string Unit,
     string? Location, double? MinThreshold, double? MaxThreshold);
-    record CreateReadingRequest(double Value, DateTime? Timestamp);
+
+record CreateReadingRequest(double Value, DateTime? Timestamp);
+
+record ReadingDto(long Id, Guid SensorId, DateTime Timestamp, double Value, bool IsAlert);
